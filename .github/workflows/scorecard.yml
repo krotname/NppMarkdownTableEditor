@@ -41,18 +41,24 @@ jobs:
         if: startsWith(runner.name, 'arc-prod-adler-')
         shell: bash
         run: /opt/arc-cache/arc-cache check-workflow --file .github/workflows/scorecard.yml --job "$GITHUB_JOB"
-      - name: Install Scorecard CLI
+      - name: Use prepared Scorecard CLI
         env:
           SCORECARD_VERSION: "5.5.0"
           SCORECARD_SHA256: "83b90a05c1540ef1390db1cd5711e5fd04be9c1d8537fb84d39d02092d6a8dff"
         run: |
           set -euo pipefail
-          archive="$RUNNER_TEMP/scorecard.tar.gz"
-          curl -fsSL --retry 3 "https://github.com/ossf/scorecard/releases/download/v${SCORECARD_VERSION}/scorecard_${SCORECARD_VERSION}_linux_amd64.tar.gz" -o "$archive"
-          echo "${SCORECARD_SHA256}  ${archive}" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/scorecard"
-          tar -xzf "$archive" -C "$RUNNER_TEMP/scorecard" scorecard
-          chmod 0755 "$RUNNER_TEMP/scorecard/scorecard"
+          if [[ ${RUNNER_NAME:-} == arc-prod-adler-* ]]; then
+            python3 -I /opt/prepared-tools/verify.py scorecard "$SCORECARD_VERSION"
+            mkdir -p "$RUNNER_TEMP/scorecard"
+            install -m 0555 /opt/prepared-tools/bin/scorecard "$RUNNER_TEMP/scorecard/scorecard"
+          else
+            archive="$RUNNER_TEMP/scorecard.tar.gz"
+            curl -fsSL --retry 3 "https://github.com/ossf/scorecard/releases/download/v${SCORECARD_VERSION}/scorecard_${SCORECARD_VERSION}_linux_amd64.tar.gz" -o "$archive"
+            echo "${SCORECARD_SHA256}  ${archive}" | sha256sum -c -
+            mkdir -p "$RUNNER_TEMP/scorecard"
+            tar -xzf "$archive" -C "$RUNNER_TEMP/scorecard" scorecard
+            chmod 0755 "$RUNNER_TEMP/scorecard/scorecard"
+          fi
       - name: Run native Scorecard with SARIF output
         env:
           GITHUB_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
