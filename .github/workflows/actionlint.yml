@@ -37,20 +37,29 @@ jobs:
         if: startsWith(runner.name, 'arc-prod-adler-')
         shell: bash
         run: /opt/arc-cache/arc-cache check-workflow --file .github/workflows/actionlint.yml --job "$GITHUB_JOB"
-      - name: Install unprivileged lint tools
+      - name: Use unprivileged lint tools
         env:
           ACTIONLINT_VERSION: "1.7.12"
           ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
         run: |
           set -euo pipefail
-          command -v shellcheck
-          python3 -m venv "$RUNNER_TEMP/actionlint-python"
-          "$RUNNER_TEMP/actionlint-python/bin/python" -m pip install --disable-pip-version-check pyflakes==3.4.0
-          archive="$RUNNER_TEMP/actionlint.tar.gz"
-          curl -fsSL --retry 3 "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" -o "$archive"
-          echo "${ACTIONLINT_SHA256}  ${archive}" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/actionlint"
-          tar -xzf "$archive" -C "$RUNNER_TEMP/actionlint" actionlint
+          if [[ ${RUNNER_NAME:-} == arc-prod-adler-* ]]; then
+            command -v shellcheck
+            python3 -I /opt/prepared-tools/verify.py actionlint "$ACTIONLINT_VERSION"
+            python3 -I /opt/prepared-tools/verify.py pyflakes 3.4.0
+            mkdir -p "$RUNNER_TEMP/actionlint" "$RUNNER_TEMP/actionlint-python/bin"
+            ln -s /opt/prepared-tools/bin/actionlint "$RUNNER_TEMP/actionlint/actionlint"
+            ln -s /opt/prepared-tools/bin/pyflakes "$RUNNER_TEMP/actionlint-python/bin/pyflakes"
+          else
+            command -v shellcheck
+            python3 -m venv "$RUNNER_TEMP/actionlint-python"
+            "$RUNNER_TEMP/actionlint-python/bin/python" -m pip install --disable-pip-version-check pyflakes==3.4.0
+            archive="$RUNNER_TEMP/actionlint.tar.gz"
+            curl -fsSL --retry 3 "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" -o "$archive"
+            echo "${ACTIONLINT_SHA256}  ${archive}" | sha256sum -c -
+            mkdir -p "$RUNNER_TEMP/actionlint"
+            tar -xzf "$archive" -C "$RUNNER_TEMP/actionlint" actionlint
+          fi
       - name: Run actionlint with shellcheck and pyflakes
         run: |
           set -euo pipefail
