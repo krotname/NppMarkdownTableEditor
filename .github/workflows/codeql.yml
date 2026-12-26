@@ -39,17 +39,31 @@ jobs:
           persist-credentials: false
       - name: Add msbuild to PATH
         uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - name: Set up CodeQL
+        id: codeql
+        uses: github/codeql-action/setup-codeql@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: c-cpp
-      - name: Build plugin for analysis
-        working-directory: vs.proj
-        run: msbuild MarkdownTableEditor.vcxproj /m /p:configuration=Release /p:platform=x64
-      - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      # Trace the build directly: the Windows container cannot reliably resolve
+      # Runner.Worker.exe for cross-step tracing during database init.
+      - name: Build and analyze the Windows plugin
+        shell: pwsh
+        env:
+          CODEQL_CLI: ${{ steps.codeql.outputs.codeql-path }}
+        run: |
+          $db = Join-Path $env:RUNNER_TEMP 'plugin-db'
+          $report = Join-Path $env:RUNNER_TEMP 'windows-plugin.sarif'
+          $build = 'msbuild vs.proj\MarkdownTableEditor.vcxproj /t:Rebuild /m /p:Configuration=Release /p:Platform=x64'
+          & $env:CODEQL_CLI database create $db --language=cpp "--command=$build"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $env:CODEQL_CLI database analyze $db codeql/cpp-queries:codeql-suites/cpp-code-scanning.qls --format=sarif-latest "--output=$report"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Upload Windows plugin analysis
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
+          sarif_file: ${{ runner.temp }}/windows-plugin.sarif
           category: windows-plugin
+          wait-for-processing: true
 
   analyze-core:
     name: Analyze (cpp core, Linux)
