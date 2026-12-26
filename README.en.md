@@ -21,6 +21,9 @@ and helps you quickly rearrange rows, columns, and data.
 
 ## Related Projects
 
+- [VS Code](https://github.com/krotname/VsCodeMarkdownTableEditor)
+- [Java core and shared test contract](https://github.com/krotname/IdeaMarkdownTableEditor/tree/main/core)
+- [Product website](https://markdowntableeditor.ru/)
 - JetBrains IDEs version: [IdeaMarkdownTableEditor](https://github.com/krotname/IdeaMarkdownTableEditor)
 
 ## Demo

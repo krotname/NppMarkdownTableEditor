@@ -5,8 +5,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <clocale>
-#include <cstdlib>
 #include <utility>
 
 namespace MarkdownTable
@@ -46,10 +44,23 @@ struct FormatResult
 	std::size_t targetColumnOffset = 0;
 };
 
+struct DecimalOrder
+{
+	bool negative = false;
+	std::string digits = "0";
+};
+
+struct DecimalNumber
+{
+	int sign = 0;
+	DecimalOrder order;
+	std::string digits;
+};
+
 struct SortKey
 {
 	bool numeric = false;
-	double number = 0;
+	DecimalNumber number;
 	std::string foldedText;
 	std::string text;
 };
@@ -1793,27 +1804,96 @@ bool isStrictDecimalNumber(const std::string &value)
 	return pos == length;
 }
 
-double parseStrictDecimal(const std::string &value)
+int compareMagnitude(const std::string &left, const std::string &right)
 {
-#ifdef _MSC_VER
-	// The host process may run under a comma-decimal locale; pin LC_NUMERIC to "C" so the
-	// validated '.'-decimal grammar always parses the same way as Double.parseDouble in the
-	// IntelliJ plugin core.
-	static const _locale_t cLocale = _create_locale(LC_NUMERIC, "C");
-	return _strtod_l(value.c_str(), NULL, cLocale);
-#else
-	return std::strtod(value.c_str(), NULL);
-#endif
+	if (left.size() != right.size())
+		return left.size() < right.size() ? -1 : 1;
+	return left.compare(right);
 }
 
-bool tryParseNumber(const std::string &value, double &number)
+// Add a signed mantissa offset without bounding the exponent or expanding powers of ten.
+void shiftOrder(DecimalOrder &order, bool negative, std::size_t amount)
 {
-	const std::string trimmed = trim(value);
-	if (!isStrictDecimalNumber(trimmed))
+	if (amount == 0)
+		return;
+	std::string offset = std::to_string(amount);
+	const bool subtract = order.negative != negative;
+	if (compareMagnitude(order.digits, offset) < 0)
+	{
+		order.digits.swap(offset);
+		order.negative = negative;
+	}
+
+	// The larger magnitude determines the sign and can absorb any borrow.
+	int carry = 0;
+	std::size_t j = offset.size();
+	for (std::size_t i = order.digits.size(); i > 0 && (j > 0 || carry != 0); --i)
+	{
+		const int digit = j > 0 ? offset[--j] - '0' : 0;
+		const int sum = order.digits[i - 1] - '0' + carry + (subtract ? -digit : digit);
+		carry = sum < 0 ? -1 : (sum >= 10 ? 1 : 0);
+		order.digits[i - 1] = static_cast<char>('0' + sum - 10 * carry);
+	}
+	if (carry > 0)
+		order.digits.insert(0, 1, '1');
+	const std::size_t first = order.digits.find_first_not_of('0');
+	if (first == std::string::npos)
+		order = DecimalOrder{};
+	else
+		order.digits.erase(0, first);
+}
+
+bool tryParseNumber(const std::string &value, DecimalNumber &number)
+{
+	if (!isStrictDecimalNumber(value))
 		return false;
 
-	number = parseStrictDecimal(trimmed);
+	const std::size_t start = value[0] == '+' || value[0] == '-' ? 1 : 0;
+	const std::size_t exponent = value.find_first_of("eE", start);
+	number.digits = value.substr(start, exponent - start);
+	const std::size_t point = number.digits.find('.');
+	const std::size_t integerDigits = point == std::string::npos ? number.digits.size() : point;
+	if (point != std::string::npos)
+		number.digits.erase(point, 1);
+	const std::size_t first = number.digits.find_first_not_of('0');
+	if (first == std::string::npos)
+	{
+		number = DecimalNumber{};
+		return true;
+	}
+	number.sign = value[0] == '-' ? -1 : 1;
+	number.digits.erase(number.digits.find_last_not_of('0') + 1);
+	number.digits.erase(0, first);
+
+	if (exponent != std::string::npos)
+	{
+		const std::size_t pos = exponent + 1;
+		const std::size_t digit = value.find_first_not_of("+-0", pos);
+		if (digit != std::string::npos)
+		{
+			number.order.negative = value[pos] == '-';
+			number.order.digits = value.substr(digit);
+		}
+	}
+	const bool negative = integerDigits < first;
+	shiftOrder(number.order, negative, negative ? first - integerDigits : integerDigits - first);
 	return true;
+}
+
+int compareNumbers(const DecimalNumber &left, const DecimalNumber &right)
+{
+	if (left.sign != right.sign)
+		return left.sign < right.sign ? -1 : 1;
+	if (left.sign == 0)
+		return 0;
+	const DecimalNumber &a = left.sign > 0 ? left : right;
+	const DecimalNumber &b = left.sign > 0 ? right : left;
+	if (a.order.negative != b.order.negative)
+		return a.order.negative ? -1 : 1;
+	const int order = a.order.negative ? compareMagnitude(b.order.digits, a.order.digits)
+	                                  : compareMagnitude(a.order.digits, b.order.digits);
+	// A longer significand with the same prefix has a nonzero suffix after trimming.
+	return order != 0 ? order : a.digits.compare(b.digits);
 }
 
 bool isUtf8Continuation(unsigned char ch)
@@ -2021,7 +2101,7 @@ SortKey makeSortKey(const std::string &value)
 	SortKey key;
 	key.text = trim(value);
 	key.foldedText = foldCaseForSort(key.text);
-	key.numeric = tryParseNumber(value, key.number);
+	key.numeric = tryParseNumber(key.text, key.number);
 	return key;
 }
 
@@ -2031,10 +2111,9 @@ int compareSortKeys(const SortKey &left, const SortKey &right)
 		return left.numeric ? -1 : 1;
 	if (left.numeric)
 	{
-		if (left.number < right.number)
-			return -1;
-		if (left.number > right.number)
-			return 1;
+		const int number = compareNumbers(left.number, right.number);
+		if (number != 0)
+			return number;
 	}
 
 	const int text = compareCodePointOrder(left.foldedText, right.foldedText);
