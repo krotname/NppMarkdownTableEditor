@@ -2,6 +2,33 @@
   "schemaVersion": 2,
   "conversion": [
     {
+      "name": "quoted CSV header beats trailing tab padding",
+      "input": "\"Name\",\"Note\"\t\r\n\"Anna\",\"done\"",
+      "lines": [
+        "| Name | Note |",
+        "| ---- | ---- |",
+        "| Anna | done |"
+      ]
+    },
+    {
+      "name": "BOM quoted CSV escaped quotes before padded header",
+      "input": "\uFEFF\"A\"\"B\" ,C\t\n1,2",
+      "lines": [
+        "| A\"B | C   |",
+        "| --- | --- |",
+        "| 1   | 2   |"
+      ]
+    },
+    {
+      "name": "quoted TSV comma and empty trailing column",
+      "input": "\"A,B\"\tC\t\n1\t2\t",
+      "lines": [
+        "| A,B | C   |     |",
+        "| --- | --- | --- |",
+        "| 1   | 2   |     |"
+      ]
+    },
+    {
       "name": "leading bom quoted csv",
       "input": "\uFEFF\"Name\",\"City\"\n\"Bob\",\"Paris\"",
       "lines": ["| Name | City  |", "| ---- | ----- |", "| Bob  | Paris |"]

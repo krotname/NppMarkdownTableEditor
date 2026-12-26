@@ -2251,7 +2251,15 @@ char detectDelimiter(const std::string &text)
 			if (ch == '"' && i + 1 < text.size() && text[i + 1] == '"')
 				++i;
 			else if (ch == '"')
+			{
 				inQuotes = false;
+				// A comma after the first quoted field rules out TSV, even with trailing tab padding.
+				std::size_t next = i + 1;
+				while (next < text.size() && text[next] == ' ')
+					++next;
+				if (tabs == 0 && commas == 0 && next < text.size() && text[next] == ',')
+					return ',';
+			}
 		}
 		else if (ch == '"' && cellBlank)
 		{
