@@ -22,6 +22,9 @@ Markdown Table Editor превращает Notepad++ в удобный реда�
 
 ## Другие версии
 
+- [VS Code](https://github.com/krotname/VsCodeMarkdownTableEditor)
+- [Java-ядро и общий набор тестов](https://github.com/krotname/IdeaMarkdownTableEditor/tree/main/core)
+- [Сайт проекта](https://markdowntableeditor.ru/)
 - Для JetBrains IDEs: [IdeaMarkdownTableEditor](https://github.com/krotname/IdeaMarkdownTableEditor)
 
 ## Демо
