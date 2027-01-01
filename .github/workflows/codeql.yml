@@ -59,7 +59,7 @@ jobs:
           & $env:CODEQL_CLI database analyze $db codeql/cpp-queries:codeql-suites/cpp-code-scanning.qls --format=sarif-latest "--output=$report"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Upload Windows plugin analysis
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ${{ runner.temp }}/windows-plugin.sarif
           category: windows-plugin
